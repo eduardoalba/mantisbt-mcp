@@ -17,8 +17,6 @@ via its SOAP API (MantisConnect).
 - **Attachments:** Upload and download issue/project attachments, and delete them.
 - **Project Administration:** Manage versions (list, add, update, delete), categories (create, rename, delete), and look up project IDs by name.
 - **Metadata Discovery:** List accessible projects, categories, and system enumeration levels (Status, Priority, Severity, Projections, ETA, View States, etc.).
-- **AI-Enhanced Search (RAG):** Synchronize projects to a local SQLite database and perform semantic searches using OpenAI embeddings.
-- **Observability (Resources):** Expose server logs and project statistics as MCP Resources for better AI monitoring and context.
 - **Smart DX:** High-quality tool descriptions and error handling tailored for LLM consumption.
 - **Persistent Logging:** Detailed logs stored in `%AppData%\mantisbt-mcp\logs` for easy troubleshooting.
 

@@ -22,8 +22,8 @@ Este arquivo serve como o repositório central para discussões arquiteturais, s
 
 ### 3. Melhorias de Experiência (UX/AI)
 
-- ✅ **Resources:** Exposição de logs de erro e estatísticas do projeto como recursos MCP.
-- ✅ **Busca Semântica Local:** Cache em SQLite para buscas complexas offline (via `sync_project` e `search_semantic`).
+- **Resources:** Exposição de logs de erro e estatísticas do projeto como recursos MCP.
+- **Busca Semântica Local:** Cache em SQLite para buscas complexas offline.
 
 ---
 Última atualização: Agosto de 2026
