@@ -102,12 +102,13 @@ namespace MantisMcpServer.Tools
         }
 
         [McpServerTool]
-        [Description("Retrieves issues matching a specific saved filter ID.")]
+        [Description("Retrieves issues matching a specific saved filter ID. Set compact=true to return lightweight summaries and save tokens.")]
         public async Task<string> GetIssuesByFilterAsync(
             [Description("The numeric ID of the project.")] int project_id,
             [Description("The numeric ID of the saved filter.")] int filter_id,
             [Description("The page number to retrieve (starts at 1).")] int page_number = 1,
-            [Description("Number of issues to return per page (default is 50).")] int per_page = 50)
+            [Description("Number of issues to return per page (default is 50).")] int per_page = 50,
+            [Description("When true, returns a compact projection without descriptions/notes to save tokens.")] bool compact = false)
         {
             try
             {
@@ -120,7 +121,7 @@ namespace MantisMcpServer.Tools
                     page_number.ToString(),
                     per_page.ToString());
 
-                return JsonSerializer.Serialize(issues, new JsonSerializerOptions { WriteIndented = true });
+                return JsonHelper.SerializeIssues(issues, compact);
             }
             catch (Exception ex)
             {

@@ -26,8 +26,11 @@ Este arquivo serve como o repositório central para discussões arquiteturais, s
 
 ### 3. Melhorias de Experiência (UX/AI)
 
+- ✅ **MCP Prompts:** Fluxos prontos (`triage_issue`, `summarize_issue`, `draft_update`, `stale_issues_audit`, `new_requests_overview`).
+- ✅ **Economia de Tokens / Payload:** Serialização ignorando campos `null`, modo `compact` nas buscas e download de anexos direto para arquivo (`output_path`).
+- ✅ **Watchers / Monitors:** Adição e remoção de monitores via MantisBT REST API.
 - **Resources:** Exposição de logs de erro e estatísticas do projeto como recursos MCP.
 - **Busca Semântica Local:** Cache em SQLite para buscas complexas offline.
 
 ---
-Última atualização: Agosto de 2026
+Última atualização: Dezembro de 2026

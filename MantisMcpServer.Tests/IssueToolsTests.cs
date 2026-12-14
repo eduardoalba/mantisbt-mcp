@@ -609,5 +609,131 @@ namespace MantisMcpServer.Tests
             createResult.Should().Contain("ID: 42");
             deleteResult.Should().Contain("deleted successfully");
         }
+
+        [Fact]
+        public async Task GetAttachmentAsync_WithOutputPath_ShouldSaveFileToDisk()
+        {
+            // Arrange
+            var bytes = System.Text.Encoding.UTF8.GetBytes("file-bytes");
+            _soapClientMock.Setup(s => s.mc_issue_attachment_getAsync("testuser", "testtoken", "88"))
+                .ReturnsAsync(bytes);
+
+            var outPath = Path.Combine(Path.GetTempPath(), $"mantis_dl_{Guid.NewGuid():N}", "out.txt");
+            try
+            {
+                // Act
+                var result = await _issueTools.GetAttachmentAsync(88, outPath);
+
+                // Assert
+                File.Exists(outPath).Should().BeTrue();
+                (await File.ReadAllBytesAsync(outPath)).Should().Equal(bytes);
+                result.Should().Contain("\"bytes\": 10");
+            }
+            finally
+            {
+                var dir = Path.GetDirectoryName(outPath);
+                if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
+        public async Task SearchIssuesAsync_WithCompactTrue_ShouldOmitDescriptionAndNotes()
+        {
+            // Arrange
+            var issues = new[]
+            {
+                new IssueData
+                {
+                    id = "10",
+                    summary = "Compact Bug",
+                    description = "Very long description that should be omitted",
+                    status = new ObjectRef { name = "new" },
+                    notes = new[] { new IssueNoteData { id = "1", text = "Long note" } }
+                }
+            };
+            _soapClientMock.Setup(s => s.mc_project_get_issuesAsync("testuser", "testtoken", "5", "1", "50"))
+                .ReturnsAsync(issues);
+
+            // Act
+            var result = await _issueTools.SearchIssuesAsync(5, compact: true);
+
+            // Assert
+            result.Should().Contain("Compact Bug");
+            result.Should().Contain("\"notes_count\": 1");
+            result.Should().NotContain("Very long description");
+            result.Should().NotContain("Long note");
+        }
+
+        [Fact]
+        public async Task CreateIssueAsync_WithRichFieldsAndFilePaths_ShouldAttachAndPopulateIssue()
+        {
+            // Arrange
+            var tempFile = Path.Combine(Path.GetTempPath(), $"create_issue_{Guid.NewGuid():N}.txt");
+            await File.WriteAllTextAsync(tempFile, "evidence");
+            IssueData? captured = null;
+            _soapClientMock.Setup(s => s.mc_issue_addAsync("testuser", "testtoken", It.IsAny<IssueData>()))
+                .Callback<string, string, IssueData>((u, t, i) => captured = i)
+                .ReturnsAsync("300");
+            _soapClientMock.Setup(s => s.mc_issue_attachment_addAsync(
+                    "testuser", "testtoken", "300",
+                    Path.GetFileName(tempFile), "text/plain", It.IsAny<byte[]>()))
+                .ReturnsAsync("901");
+
+            try
+            {
+                // Act
+                var result = await _issueTools.CreateIssueAsync(
+                    project_id: 5,
+                    summary: "Rich Issue",
+                    description: "Details",
+                    category: "Bug",
+                    handler_username: "eduardo",
+                    target_version: "1.3.0",
+                    custom_fields_json: "{\"Area\":\"IT\"}",
+                    file_paths: new[] { tempFile });
+
+                // Assert
+                result.Should().Contain("ID: 300 (with 1 attachment(s))");
+                captured.Should().NotBeNull();
+                captured!.handler.name.Should().Be("eduardo");
+                captured.target_version.Should().Be("1.3.0");
+                captured.custom_fields.Should().ContainSingle(f => f.field.name == "Area" && f.value == "IT");
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        [Fact]
+        public async Task AddAndRemoveMonitorsAsync_ShouldCallRestClient()
+        {
+            // Arrange
+            var restMock = new Mock<IMantisRestClient>();
+            restMock.Setup(r => r.AddMonitorsAsync(123, It.Is<IReadOnlyList<string>>(u => u.SequenceEqual(new[] { "alice", "bob" })), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            restMock.Setup(r => r.RemoveMonitorAsync(123, "alice", It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            _mantisClientMock.Setup(m => m.CreateRestClient()).Returns(restMock.Object);
+
+            // Act
+            var addResult = await _issueTools.AddIssueMonitorsAsync(123, "alice, bob");
+            var removeResult = await _issueTools.RemoveIssueMonitorAsync(123, "alice");
+
+            // Assert
+            addResult.Should().Contain("Added 2 monitor(s)");
+            removeResult.Should().Contain("Removed monitor 'alice'");
+            restMock.VerifyAll();
+        }
+
+        [Fact]
+        public void MantisPrompts_ShouldReturnNonEmptyInstructions()
+        {
+            MantisMcpServer.Prompts.MantisPrompts.TriageIssue(10).Should().Contain("10");
+            MantisMcpServer.Prompts.MantisPrompts.SummarizeIssue(20).Should().Contain("20");
+            MantisMcpServer.Prompts.MantisPrompts.DraftUpdate(30, "client").Should().Contain("30").And.Contain("client");
+            MantisMcpServer.Prompts.MantisPrompts.StaleIssuesAudit(5, 14).Should().Contain("5").And.Contain("14");
+            MantisMcpServer.Prompts.MantisPrompts.NewRequestsOverview(5).Should().Contain("5");
+        }
     }
 }

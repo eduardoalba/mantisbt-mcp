@@ -28,7 +28,7 @@ namespace MantisMcpServer.Tools
             {
                 using var client = _mantisClient.CreateSoapClient();
                 var issue = await client.mc_issue_getAsync(_mantisClient.Username, _mantisClient.Token, issue_id.ToString());
-                return JsonSerializer.Serialize(issue, new JsonSerializerOptions { WriteIndented = true });
+                return JsonHelper.Serialize(issue);
             }
             catch (Exception ex)
             {
@@ -38,11 +38,12 @@ namespace MantisMcpServer.Tools
         }
 
         [McpServerTool]
-        [Description("Searches for issues within a specific MantisBT project with pagination support. Useful for listing recent bugs or checking project status.")]
+        [Description("Searches for issues within a specific MantisBT project with pagination support. Set compact=true to return lightweight summaries and save tokens.")]
         public async Task<string> SearchIssuesAsync(
             [Description("The numeric ID of the project.")] int project_id,
             [Description("The page number to retrieve (starts at 1).")] int page_number = 1,
-            [Description("Number of issues to return per page (default is 50).")] int per_page = 50)
+            [Description("Number of issues to return per page (default is 50).")] int per_page = 50,
+            [Description("When true, returns a compact projection without descriptions/notes to save tokens.")] bool compact = false)
         {
             try
             {
@@ -54,7 +55,7 @@ namespace MantisMcpServer.Tools
                     page_number.ToString(), 
                     per_page.ToString());
                 
-                return JsonSerializer.Serialize(issues, new JsonSerializerOptions { WriteIndented = true });
+                return JsonHelper.SerializeIssues(issues, compact);
             }
             catch (Exception ex)
             {
@@ -64,12 +65,13 @@ namespace MantisMcpServer.Tools
         }
 
         [McpServerTool]
-        [Description("Searches for issues across projects or within a specific project using a text search string.")]
+        [Description("Searches for issues across projects or within a specific project using a text search string. Set compact=true to save tokens.")]
         public async Task<string> SearchIssuesByTextAsync(
             [Description("The text to search for in issues (summary, description, notes, etc.).")] string search_text,
             [Description("Optional numeric ID of the project to limit the search.")] int? project_id = null,
             [Description("The page number to retrieve (starts at 1).")] int page_number = 1,
-            [Description("Number of issues to return per page (default is 50).")] int per_page = 50)
+            [Description("Number of issues to return per page (default is 50).")] int per_page = 50,
+            [Description("When true, returns a compact projection without descriptions/notes to save tokens.")] bool compact = false)
         {
             try
             {
@@ -91,7 +93,7 @@ namespace MantisMcpServer.Tools
                     page_number.ToString(),
                     per_page.ToString());
 
-                return JsonSerializer.Serialize(issues, new JsonSerializerOptions { WriteIndented = true });
+                return JsonHelper.SerializeIssues(issues, compact);
             }
             catch (Exception ex)
             {
@@ -101,11 +103,12 @@ namespace MantisMcpServer.Tools
         }
 
         [McpServerTool]
-        [Description("Retrieves all issues assigned to the current user in a specific project or all accessible projects.")]
+        [Description("Retrieves all issues assigned to the current user in a specific project or all accessible projects. Set compact=true to save tokens.")]
         public async Task<string> GetMyIssuesAsync(
             [Description("Optional numeric ID of the project. If not provided, it will search across all accessible projects.")] int? project_id = null,
             [Description("The page number to retrieve (starts at 1).")] int page_number = 1,
-            [Description("Number of issues to return per page (default is 50).")] int per_page = 50)
+            [Description("Number of issues to return per page (default is 50).")] int per_page = 50,
+            [Description("When true, returns a compact projection without descriptions/notes to save tokens.")] bool compact = false)
         {
             try
             {
@@ -129,7 +132,7 @@ namespace MantisMcpServer.Tools
                     page_number.ToString(),
                     per_page.ToString());
 
-                return JsonSerializer.Serialize(issues, new JsonSerializerOptions { WriteIndented = true });
+                return JsonHelper.SerializeIssues(issues, compact);
             }
             catch (Exception ex)
             {
@@ -139,14 +142,22 @@ namespace MantisMcpServer.Tools
         }
 
         [McpServerTool]
-        [Description("Creates a new issue (bug report) in a specific MantisBT project.")]
+        [Description("Creates a new issue (bug report) in a specific MantisBT project with optional metadata, custom fields, and file attachments.")]
         public async Task<string> CreateIssueAsync(
             [Description("The numeric ID of the target project.")] int project_id,
             [Description("A brief title or summary of the issue.")] string summary,
             [Description("A detailed description of the problem, including steps to reproduce.")] string description,
             [Description("The category name for the issue (must exist in the project). Use GetCategories to find valid names.")] string category,
             [Description("Priority ID (e.g., 10=none, 20=low, 30=normal, 40=high, 50=urgent). Default is 30.")] int priority_id = 30,
-            [Description("Severity ID (e.g., 10=feature, 20=trivial, 30=text, 40=tweak, 50=minor, 60=major, 70=crash, 80=block). Default is 50.")] int severity_id = 50)
+            [Description("Severity ID (e.g., 10=feature, 20=trivial, 30=text, 40=tweak, 50=minor, 60=major, 70=crash, 80=block). Default is 50.")] int severity_id = 50,
+            [Description("Optional steps to reproduce.")] string? steps_to_reproduce = null,
+            [Description("Optional additional information.")] string? additional_information = null,
+            [Description("Optional username of the assigned handler.")] string? handler_username = null,
+            [Description("Optional target version name.")] string? target_version = null,
+            [Description("Optional reproducibility ID.")] int? reproducibility_id = null,
+            [Description("Optional view state ID (10=public, 50=private).")] int? view_state_id = null,
+            [Description("Optional JSON object of custom field name/value pairs.")] string? custom_fields_json = null,
+            [Description("Optional list of local file paths to attach right after creating the issue.")] string[]? file_paths = null)
         {
             try
             {
@@ -157,12 +168,53 @@ namespace MantisMcpServer.Tools
                     description = description,
                     category = category,
                     priority = new ObjectRef { id = priority_id.ToString() },
-                    severity = new ObjectRef { id = severity_id.ToString() }
+                    severity = new ObjectRef { id = severity_id.ToString() },
+                    steps_to_reproduce = steps_to_reproduce,
+                    additional_information = additional_information,
+                    target_version = target_version
                 };
+
+                if (!string.IsNullOrWhiteSpace(handler_username))
+                {
+                    issue.handler = new AccountData { name = handler_username };
+                }
+                if (reproducibility_id.HasValue)
+                {
+                    issue.reproducibility = new ObjectRef { id = reproducibility_id.Value.ToString() };
+                }
+                if (view_state_id.HasValue)
+                {
+                    issue.view_state = new ObjectRef { id = view_state_id.Value.ToString() };
+                }
+                if (!string.IsNullOrWhiteSpace(custom_fields_json))
+                {
+                    var customFields = JsonSerializer.Deserialize<Dictionary<string, string>>(custom_fields_json);
+                    if (customFields != null && customFields.Count > 0)
+                    {
+                        ApplyCustomFields(issue, customFields);
+                    }
+                }
 
                 using var client = _mantisClient.CreateSoapClient();
                 var issueId = await client.mc_issue_addAsync(_mantisClient.Username, _mantisClient.Token, issue);
+
+                if (file_paths != null && file_paths.Length > 0)
+                {
+                    var attached = 0;
+                    foreach (var path in file_paths)
+                    {
+                        var (name, mime, content) = await AttachmentHelper.ReadFromPathAsync(path);
+                        await client.mc_issue_attachment_addAsync(_mantisClient.Username, _mantisClient.Token, issueId, name, mime, content);
+                        attached++;
+                    }
+                    return $"Issue created successfully! ID: {issueId} (with {attached} attachment(s))";
+                }
+
                 return $"Issue created successfully! ID: {issueId}";
+            }
+            catch (JsonException)
+            {
+                return "Error creating issue: 'custom_fields_json' must be a valid JSON object of name/value pairs.";
             }
             catch (Exception ex)
             {
@@ -361,14 +413,28 @@ namespace MantisMcpServer.Tools
         }
 
         [McpServerTool]
-        [Description("Downloads the content of an attachment as a Base64 string.")]
+        [Description("Downloads an attachment. Prefer providing 'output_path' to save directly to disk without flooding the prompt with Base64; otherwise returns Base64.")]
         public async Task<string> GetAttachmentAsync(
-            [Description("The numeric ID of the attachment.")] int attachment_id)
+            [Description("The numeric ID of the attachment.")] int attachment_id,
+            [Description("Optional local file path to save the attachment directly to disk.")] string? output_path = null)
         {
             try
             {
                 using var client = _mantisClient.CreateSoapClient();
                 var content = await client.mc_issue_attachment_getAsync(_mantisClient.Username, _mantisClient.Token, attachment_id.ToString());
+
+                if (!string.IsNullOrWhiteSpace(output_path))
+                {
+                    var fullPath = Path.GetFullPath(output_path);
+                    var dir = Path.GetDirectoryName(fullPath);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    await File.WriteAllBytesAsync(fullPath, content);
+                    return JsonHelper.Serialize(new { attachment_id, saved_path = fullPath, bytes = content.Length });
+                }
+
                 return Convert.ToBase64String(content);
             }
             catch (Exception ex)
@@ -516,25 +582,7 @@ namespace MantisMcpServer.Tools
 
                 if (updates != null && updates.Count > 0)
                 {
-                    var existingFields = issue.custom_fields?.ToList() ?? new List<CustomFieldValueForIssueData>();
-                    foreach (var kvp in updates)
-                    {
-                        var existing = existingFields.FirstOrDefault(f =>
-                            f.field != null && string.Equals(f.field.name, kvp.Key, StringComparison.OrdinalIgnoreCase));
-                        if (existing != null)
-                        {
-                            existing.value = kvp.Value;
-                        }
-                        else
-                        {
-                            existingFields.Add(new CustomFieldValueForIssueData
-                            {
-                                field = new ObjectRef { name = kvp.Key },
-                                value = kvp.Value
-                            });
-                        }
-                    }
-                    issue.custom_fields = existingFields.ToArray();
+                    ApplyCustomFields(issue, updates);
                 }
 
                 // Limpa notas existentes para não reprocessar o histórico de notas
@@ -908,6 +956,73 @@ namespace MantisMcpServer.Tools
                 _logger.LogError(ex, "Error deleting tag {TagId}", tag_id);
                 return $"Error deleting tag: {ex.Message}";
             }
+        }
+
+        [McpServerTool]
+        [Description("Adds one or more users as monitors (watchers) on an issue (requires MantisBT REST API enabled on the server).")]
+        public async Task<string> AddIssueMonitorsAsync(
+            [Description("The numeric ID of the issue.")] int issue_id,
+            [Description("Comma-separated list of usernames to add as monitors.")] string usernames)
+        {
+            try
+            {
+                var userList = SplitIds(usernames);
+                if (userList.Length == 0)
+                {
+                    return "Error adding monitors: provide at least one username.";
+                }
+
+                var restClient = _mantisClient.CreateRestClient();
+                await restClient.AddMonitorsAsync(issue_id, userList);
+                return $"Added {userList.Length} monitor(s) to issue {issue_id}: {string.Join(", ", userList)}";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error adding monitors to issue {IssueId}", issue_id);
+                return $"Error adding monitors: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Removes a user from the monitors (watchers) list of an issue (requires MantisBT REST API enabled on the server).")]
+        public async Task<string> RemoveIssueMonitorAsync(
+            [Description("The numeric ID of the issue.")] int issue_id,
+            [Description("Username of the monitor to remove.")] string username)
+        {
+            try
+            {
+                var restClient = _mantisClient.CreateRestClient();
+                await restClient.RemoveMonitorAsync(issue_id, username.Trim());
+                return $"Removed monitor '{username}' from issue {issue_id}.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error removing monitor {Username} from issue {IssueId}", username, issue_id);
+                return $"Error removing monitor: {ex.Message}";
+            }
+        }
+
+        private static void ApplyCustomFields(IssueData issue, Dictionary<string, string> updates)
+        {
+            var existingFields = issue.custom_fields?.ToList() ?? new List<CustomFieldValueForIssueData>();
+            foreach (var kvp in updates)
+            {
+                var existing = existingFields.FirstOrDefault(f =>
+                    f.field != null && string.Equals(f.field.name, kvp.Key, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
+                {
+                    existing.value = kvp.Value;
+                }
+                else
+                {
+                    existingFields.Add(new CustomFieldValueForIssueData
+                    {
+                        field = new ObjectRef { name = kvp.Key },
+                        value = kvp.Value
+                    });
+                }
+            }
+            issue.custom_fields = existingFields.ToArray();
         }
 
         private static string[] SplitIds(string ids)

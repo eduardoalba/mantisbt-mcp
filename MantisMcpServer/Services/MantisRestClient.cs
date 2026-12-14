@@ -15,6 +15,16 @@ namespace MantisMcpServer.Services
             bool isPrivate,
             IReadOnlyList<RestAttachmentFile> files,
             CancellationToken cancellationToken = default);
+
+        Task AddMonitorsAsync(
+            int issueId,
+            IReadOnlyList<string> usernames,
+            CancellationToken cancellationToken = default);
+
+        Task RemoveMonitorAsync(
+            int issueId,
+            string username,
+            CancellationToken cancellationToken = default);
     }
 
     public class MantisRestClient : IMantisRestClient
@@ -52,13 +62,47 @@ namespace MantisMcpServer.Services
             };
 
             var json = JsonSerializer.Serialize(payload);
+            var responseBody = await SendRestRequestAsync(HttpMethod.Post, endpoint, json, cancellationToken);
+            return ExtractNoteId(responseBody);
+        }
 
-            var responseBody = await _pipeline.ExecuteAsync(async ct =>
+        public async Task AddMonitorsAsync(
+            int issueId,
+            IReadOnlyList<string> usernames,
+            CancellationToken cancellationToken = default)
+        {
+            var endpoint = $"{_baseUrl}/api/rest/issues/{issueId}/monitors";
+            var payload = new
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                users = usernames.Select(u => new { name = u }).ToArray()
+            };
+            await SendRestRequestAsync(HttpMethod.Post, endpoint, JsonSerializer.Serialize(payload), cancellationToken);
+        }
+
+        public async Task RemoveMonitorAsync(
+            int issueId,
+            string username,
+            CancellationToken cancellationToken = default)
+        {
+            var endpoint = $"{_baseUrl}/api/rest/issues/{issueId}/monitors/{Uri.EscapeDataString(username)}";
+            await SendRestRequestAsync(HttpMethod.Delete, endpoint, null, cancellationToken);
+        }
+
+        private async Task<string> SendRestRequestAsync(
+            HttpMethod method,
+            string endpoint,
+            string? jsonBody,
+            CancellationToken cancellationToken)
+        {
+            return await _pipeline.ExecuteAsync(async ct =>
+            {
+                using var request = new HttpRequestMessage(method, endpoint);
                 request.Headers.TryAddWithoutValidation("Authorization", _token);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                if (jsonBody != null)
+                {
+                    request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+                }
 
                 using var response = await _httpClient.SendAsync(request, ct);
                 var body = await response.Content.ReadAsStringAsync(ct);
@@ -77,8 +121,6 @@ namespace MantisMcpServer.Services
 
                 return body;
             }, cancellationToken);
-
-            return ExtractNoteId(responseBody);
         }
 
         private static string ExtractNoteId(string responseBody)
