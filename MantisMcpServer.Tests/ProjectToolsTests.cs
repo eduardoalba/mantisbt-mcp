@@ -241,5 +241,81 @@ namespace MantisMcpServer.Tests
                     break;
             }
         }
+
+        [Fact]
+        public async Task CheckConnectivityAsync_ShouldReturnOkAndVersion()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_versionAsync()).ReturnsAsync("2.26.0");
+            _soapClientMock.Setup(s => s.mc_loginAsync("testuser", "testtoken"))
+                .ReturnsAsync(new UserData
+                {
+                    account_data = new AccountData { name = "testuser", email = "test@example.com" },
+                    access_level = "90"
+                });
+
+            // Act
+            var result = await _projectTools.CheckConnectivityAsync();
+
+            // Assert
+            result.Should().Contain("\"status\": \"ok\"");
+            result.Should().Contain("2.26.0");
+            result.Should().Contain("testuser");
+        }
+
+        [Fact]
+        public async Task GetConfigStringAsync_ShouldReturnConfigValue()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_config_get_stringAsync("testuser", "testtoken", "default_bug_view_status"))
+                .ReturnsAsync("10");
+
+            // Act
+            var result = await _projectTools.GetConfigStringAsync("default_bug_view_status");
+
+            // Assert
+            result.Should().Contain("default_bug_view_status");
+            result.Should().Contain("10");
+        }
+
+        [Fact]
+        public async Task ProjectCrudTools_ShouldReturnSuccessMessages()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_project_addAsync("testuser", "testtoken", It.Is<ProjectData>(p => p.name == "NewProj")))
+                .ReturnsAsync("77");
+            _soapClientMock.Setup(s => s.mc_project_updateAsync("testuser", "testtoken", "77", It.Is<ProjectData>(p => p.name == "RenamedProj")))
+                .ReturnsAsync(true);
+            _soapClientMock.Setup(s => s.mc_project_deleteAsync("testuser", "testtoken", "77"))
+                .ReturnsAsync(true);
+
+            // Act
+            var createResult = await _projectTools.CreateProjectAsync("NewProj", "Desc");
+            var updateResult = await _projectTools.UpdateProjectAsync(77, "RenamedProj");
+            var deleteResult = await _projectTools.DeleteProjectAsync(77);
+
+            // Assert
+            createResult.Should().Contain("ID: 77");
+            updateResult.Should().Contain("updated successfully");
+            deleteResult.Should().Contain("deleted successfully");
+        }
+
+        [Fact]
+        public async Task GetUserPrefAndProfilesAsync_ShouldReturnSerializedData()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_user_pref_get_prefAsync("testuser", "testtoken", "0", "timezone"))
+                .ReturnsAsync("America/Sao_Paulo");
+            _soapClientMock.Setup(s => s.mc_user_profiles_get_allAsync("testuser", "testtoken", "1", "50"))
+                .ReturnsAsync(new ProfileDataSearchResult { total_results = "1" });
+
+            // Act
+            var prefResult = await _projectTools.GetUserPrefAsync("timezone");
+            var profilesResult = await _projectTools.GetUserProfilesAsync();
+
+            // Assert
+            prefResult.Should().Contain("America/Sao_Paulo");
+            profilesResult.Should().Contain("total_results");
+        }
     }
 }

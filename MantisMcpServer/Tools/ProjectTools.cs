@@ -423,6 +423,172 @@ namespace MantisMcpServer.Tools
                 return $"Error retrieving enumeration: {ex.Message}";
             }
         }
+
+        [McpServerTool]
+        [Description("Checks connectivity, authentication, and MantisBT server version. Use this to diagnose URL or token issues.")]
+        public async Task<string> CheckConnectivityAsync()
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var version = await client.mc_versionAsync();
+                var user = await client.mc_loginAsync(_mantisClient.Username, _mantisClient.Token);
+
+                return JsonSerializer.Serialize(new
+                {
+                    status = "ok",
+                    mantis_version = version,
+                    username = user?.account_data?.name ?? _mantisClient.Username,
+                    email = user?.account_data?.email,
+                    access_level = user?.access_level
+                }, new JsonSerializerOptions { WriteIndented = true });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Connectivity check failed");
+                return $"Connectivity check failed: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Reads a MantisBT server configuration string variable (e.g., 'default_bug_view_status').")]
+        public async Task<string> GetConfigStringAsync(
+            [Description("The configuration variable name.")] string config_var)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var value = await client.mc_config_get_stringAsync(_mantisClient.Username, _mantisClient.Token, config_var);
+                return JsonSerializer.Serialize(new { config_var, value }, new JsonSerializerOptions { WriteIndented = true });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error reading config variable '{ConfigVar}'", config_var);
+                return $"Error reading config variable '{config_var}': {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Creates a new project in MantisBT.")]
+        public async Task<string> CreateProjectAsync(
+            [Description("The project name.")] string name,
+            [Description("Optional project description.")] string? description = null,
+            [Description("Whether the project is enabled (default true).")] bool enabled = true,
+            [Description("Whether the project is private (default false).")] bool is_private = false,
+            [Description("Project status ID (e.g., 10=development, 30=release, 50=stable, 70=obsolete).")] int status_id = 10)
+        {
+            try
+            {
+                var project = new ProjectData
+                {
+                    name = name,
+                    description = description ?? string.Empty,
+                    enabled = enabled,
+                    enabledSpecified = true,
+                    view_state = new ObjectRef { id = is_private ? "50" : "10" },
+                    status = new ObjectRef { id = status_id.ToString() }
+                };
+
+                using var client = _mantisClient.CreateSoapClient();
+                var projectId = await client.mc_project_addAsync(_mantisClient.Username, _mantisClient.Token, project);
+                return $"Project '{name}' created successfully! ID: {projectId}";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error creating project '{ProjectName}'", name);
+                return $"Error creating project: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Updates an existing project in MantisBT.")]
+        public async Task<string> UpdateProjectAsync(
+            [Description("The numeric ID of the project.")] int project_id,
+            [Description("The project name.")] string name,
+            [Description("Optional project description.")] string? description = null,
+            [Description("Whether the project is enabled (default true).")] bool enabled = true,
+            [Description("Whether the project is private (default false).")] bool is_private = false,
+            [Description("Project status ID (e.g., 10=development, 30=release, 50=stable, 70=obsolete).")] int status_id = 10)
+        {
+            try
+            {
+                var project = new ProjectData
+                {
+                    id = project_id.ToString(),
+                    name = name,
+                    description = description ?? string.Empty,
+                    enabled = enabled,
+                    enabledSpecified = true,
+                    view_state = new ObjectRef { id = is_private ? "50" : "10" },
+                    status = new ObjectRef { id = status_id.ToString() }
+                };
+
+                using var client = _mantisClient.CreateSoapClient();
+                var success = await client.mc_project_updateAsync(_mantisClient.Username, _mantisClient.Token, project_id.ToString(), project);
+                return success ? $"Project {project_id} updated successfully!" : $"Failed to update project {project_id}.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating project {ProjectId}", project_id);
+                return $"Error updating project: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Deletes a project in MantisBT by its numeric ID.")]
+        public async Task<string> DeleteProjectAsync(
+            [Description("The numeric ID of the project to delete.")] int project_id)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var success = await client.mc_project_deleteAsync(_mantisClient.Username, _mantisClient.Token, project_id.ToString());
+                return success ? $"Project {project_id} deleted successfully!" : $"Failed to delete project {project_id}.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error deleting project {ProjectId}", project_id);
+                return $"Error deleting project: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Gets a user preference value for a specific project (use project_id=0 for global preferences).")]
+        public async Task<string> GetUserPrefAsync(
+            [Description("The preference name.")] string pref_name,
+            [Description("The numeric project ID (default 0 for global).")] int project_id = 0)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var value = await client.mc_user_pref_get_prefAsync(_mantisClient.Username, _mantisClient.Token, project_id.ToString(), pref_name);
+                return JsonSerializer.Serialize(new { pref_name, project_id, value }, new JsonSerializerOptions { WriteIndented = true });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting user preference '{PrefName}'", pref_name);
+                return $"Error getting user preference: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Lists all user profiles (platform, OS, OS build) available in MantisBT.")]
+        public async Task<string> GetUserProfilesAsync(
+            [Description("The page number to retrieve (starts at 1).")] int page_number = 1,
+            [Description("Number of profiles per page (default is 50).")] int per_page = 50)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var result = await client.mc_user_profiles_get_allAsync(_mantisClient.Username, _mantisClient.Token, page_number.ToString(), per_page.ToString());
+                return JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting user profiles");
+                return $"Error getting user profiles: {ex.Message}";
+            }
+        }
     }
 }
 

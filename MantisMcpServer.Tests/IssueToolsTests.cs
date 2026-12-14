@@ -481,5 +481,133 @@ namespace MantisMcpServer.Tests
             updatedIssue.Should().NotBeNull();
             updatedIssue!.notes.Should().BeNull();
         }
+
+        [Fact]
+        public async Task UpdateIssueAsync_ShouldUpdateNativeFields_AndClearNotes()
+        {
+            // Arrange
+            var issue = new IssueData
+            {
+                id = "123",
+                summary = "Old Summary",
+                description = "Old Description",
+                notes = new[] { new IssueNoteData { id = "1", text = "Existing note" } }
+            };
+
+            _soapClientMock.Setup(s => s.mc_issue_getAsync("testuser", "testtoken", "123"))
+                .ReturnsAsync(issue);
+
+            IssueData? updatedIssue = null;
+            _soapClientMock.Setup(s => s.mc_issue_updateAsync("testuser", "testtoken", "123", It.IsAny<IssueData>()))
+                .Callback<string, string, string, IssueData>((u, t, id, data) => updatedIssue = data)
+                .ReturnsAsync(true);
+
+            // Act
+            var result = await _issueTools.UpdateIssueAsync(
+                issue_id: 123,
+                summary: "New Summary",
+                description: "New Description",
+                priority_id: 40,
+                handler_username: "eduardo");
+
+            // Assert
+            result.Should().Contain("updated successfully");
+            updatedIssue.Should().NotBeNull();
+            updatedIssue!.summary.Should().Be("New Summary");
+            updatedIssue.description.Should().Be("New Description");
+            updatedIssue.priority.id.Should().Be("40");
+            updatedIssue.handler.name.Should().Be("eduardo");
+            updatedIssue.notes.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task CreateAttachmentAsync_ShouldReadFromFilePath_AndInferMimeType()
+        {
+            // Arrange
+            var tempFile = Path.Combine(Path.GetTempPath(), $"mantis_test_{Guid.NewGuid():N}.txt");
+            await File.WriteAllTextAsync(tempFile, "hello attachment");
+            try
+            {
+                _soapClientMock.Setup(s => s.mc_issue_attachment_addAsync(
+                        "testuser", "testtoken", "123",
+                        Path.GetFileName(tempFile), "text/plain",
+                        It.Is<byte[]>(b => b.Length > 0)))
+                    .ReturnsAsync("999");
+
+                // Act
+                var result = await _issueTools.CreateAttachmentAsync(123, file_path: tempFile);
+
+                // Assert
+                result.Should().Contain("ID: 999");
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        [Fact]
+        public async Task AddNoteAsync_WithFilePaths_ShouldUseRestClient()
+        {
+            // Arrange
+            var tempFile = Path.Combine(Path.GetTempPath(), $"note_attach_{Guid.NewGuid():N}.log");
+            await File.WriteAllTextAsync(tempFile, "log line 1");
+            var restMock = new Mock<IMantisRestClient>();
+            restMock.Setup(r => r.AddNoteWithAttachmentsAsync(
+                    123,
+                    "Nota com anexo",
+                    false,
+                    It.Is<IReadOnlyList<RestAttachmentFile>>(f => f.Count == 1 && f[0].Name == Path.GetFileName(tempFile)),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync("555");
+            _mantisClientMock.Setup(m => m.CreateRestClient()).Returns(restMock.Object);
+
+            try
+            {
+                // Act
+                var result = await _issueTools.AddNoteAsync(123, "Nota com anexo", false, new[] { tempFile });
+
+                // Assert
+                result.Should().Contain("1 attachment(s) added successfully! ID: 555");
+                restMock.VerifyAll();
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        [Fact]
+        public async Task GetProjectIssueHeadersAsync_ShouldReturnSerializedHeaders()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_project_get_issue_headersAsync("testuser", "testtoken", "10", "1", "50"))
+                .ReturnsAsync(new[] { new IssueHeaderData { id = "1001", summary = "Header 1" } });
+
+            // Act
+            var result = await _issueTools.GetProjectIssueHeadersAsync(10);
+
+            // Assert
+            result.Should().Contain("1001");
+            result.Should().Contain("Header 1");
+        }
+
+        [Fact]
+        public async Task CreateAndDeleteTagAsync_ShouldReturnSuccessMessages()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_tag_addAsync("testuser", "testtoken", It.Is<TagData>(t => t.name == "urgent")))
+                .ReturnsAsync("42");
+            _soapClientMock.Setup(s => s.mc_tag_deleteAsync("testuser", "testtoken", "42"))
+                .ReturnsAsync(true);
+
+            // Act
+            var createResult = await _issueTools.CreateTagAsync("urgent", "Urgent issues");
+            var deleteResult = await _issueTools.DeleteTagAsync(42);
+
+            // Assert
+            createResult.Should().Contain("ID: 42");
+            deleteResult.Should().Contain("deleted successfully");
+        }
     }
 }

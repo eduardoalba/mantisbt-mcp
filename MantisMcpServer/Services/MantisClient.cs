@@ -1,4 +1,5 @@
 using MantisService;
+using Polly;
 
 namespace MantisMcpServer.Services
 {
@@ -78,16 +79,35 @@ namespace MantisMcpServer.Services
         Task<ObjectRef[]> mc_enum_view_statesAsync(string username, string password);
         Task<ObjectRef[]> mc_enum_custom_field_typesAsync(string username, string password);
         Task<string> mc_enum_getAsync(string username, string password, string enumeration);
+
+        // Phase 7: Remaining SOAP operations (headers, project CRUD, tags CRUD, diagnostics, prefs)
+        Task<string> mc_versionAsync();
+        Task<string> mc_config_get_stringAsync(string username, string password, string config_var);
+        Task<IssueHeaderData[]> mc_project_get_issue_headersAsync(string username, string password, string project_id, string page_number, string per_page);
+        Task<IssueHeaderData[]> mc_filter_get_issue_headersAsync(string username, string password, string project_id, string filter_id, string page_number, string per_page);
+        Task<IssueHeaderData[]> mc_filter_search_issue_headersAsync(string username, string password, FilterSearchData filter, string page_number, string per_page);
+        Task<string> mc_project_addAsync(string username, string password, ProjectData project);
+        Task<bool> mc_project_updateAsync(string username, string password, string project_id, ProjectData project);
+        Task<bool> mc_project_deleteAsync(string username, string password, string project_id);
+        Task<string> mc_tag_addAsync(string username, string password, TagData tag);
+        Task<bool> mc_tag_deleteAsync(string username, string password, string tag_id);
+        Task<string> mc_user_pref_get_prefAsync(string username, string password, string project_id, string pref_name);
+        Task<ProfileDataSearchResult> mc_user_profiles_get_allAsync(string username, string password, string page_number, string per_page);
     }
 
     public class MantisSoapClientWrapper : IMantisSoapClient
     {
         private readonly MantisConnectPortTypeClient _inner;
+        private readonly ResiliencePipeline _pipeline;
 
-        public MantisSoapClientWrapper(MantisConnectPortTypeClient inner)
+        public MantisSoapClientWrapper(MantisConnectPortTypeClient inner, ResiliencePipeline? pipeline = null)
         {
             _inner = inner;
+            _pipeline = pipeline ?? MantisResilience.CreateDefaultPipeline();
         }
+
+        private Task<T> ExecWithRetryAsync<T>(Func<Task<T>> action) =>
+            _pipeline.ExecuteAsync(_ => new ValueTask<T>(action())).AsTask();
 
         public Task<IssueData> mc_issue_getAsync(string username, string password, string issue_id) => _inner.mc_issue_getAsync(username, password, issue_id);
         public Task<IssueData[]> mc_project_get_issuesAsync(string username, string password, string project_id, string page_number, string per_page) => _inner.mc_project_get_issuesAsync(username, password, project_id, page_number, per_page);
@@ -162,7 +182,21 @@ namespace MantisMcpServer.Services
         public Task<ObjectRef[]> mc_enum_project_view_statesAsync(string username, string password) => _inner.mc_enum_project_view_statesAsync(username, password);
         public Task<ObjectRef[]> mc_enum_view_statesAsync(string username, string password) => _inner.mc_enum_view_statesAsync(username, password);
         public Task<ObjectRef[]> mc_enum_custom_field_typesAsync(string username, string password) => _inner.mc_enum_custom_field_typesAsync(username, password);
-        public Task<string> mc_enum_getAsync(string username, string password, string enumeration) => _inner.mc_enum_getAsync(username, password, enumeration);
+        public Task<string> mc_enum_getAsync(string username, string password, string enumeration) => ExecWithRetryAsync(() => _inner.mc_enum_getAsync(username, password, enumeration));
+
+        // Phase 7: Remaining SOAP operations
+        public Task<string> mc_versionAsync() => ExecWithRetryAsync(() => _inner.mc_versionAsync());
+        public Task<string> mc_config_get_stringAsync(string username, string password, string config_var) => ExecWithRetryAsync(() => _inner.mc_config_get_stringAsync(username, password, config_var));
+        public Task<IssueHeaderData[]> mc_project_get_issue_headersAsync(string username, string password, string project_id, string page_number, string per_page) => ExecWithRetryAsync(() => _inner.mc_project_get_issue_headersAsync(username, password, project_id, page_number, per_page));
+        public Task<IssueHeaderData[]> mc_filter_get_issue_headersAsync(string username, string password, string project_id, string filter_id, string page_number, string per_page) => ExecWithRetryAsync(() => _inner.mc_filter_get_issue_headersAsync(username, password, project_id, filter_id, page_number, per_page));
+        public Task<IssueHeaderData[]> mc_filter_search_issue_headersAsync(string username, string password, FilterSearchData filter, string page_number, string per_page) => ExecWithRetryAsync(() => _inner.mc_filter_search_issue_headersAsync(username, password, filter, page_number, per_page));
+        public Task<string> mc_project_addAsync(string username, string password, ProjectData project) => _inner.mc_project_addAsync(username, password, project);
+        public Task<bool> mc_project_updateAsync(string username, string password, string project_id, ProjectData project) => ExecWithRetryAsync(() => _inner.mc_project_updateAsync(username, password, project_id, project));
+        public Task<bool> mc_project_deleteAsync(string username, string password, string project_id) => ExecWithRetryAsync(() => _inner.mc_project_deleteAsync(username, password, project_id));
+        public Task<string> mc_tag_addAsync(string username, string password, TagData tag) => _inner.mc_tag_addAsync(username, password, tag);
+        public Task<bool> mc_tag_deleteAsync(string username, string password, string tag_id) => ExecWithRetryAsync(() => _inner.mc_tag_deleteAsync(username, password, tag_id));
+        public Task<string> mc_user_pref_get_prefAsync(string username, string password, string project_id, string pref_name) => ExecWithRetryAsync(() => _inner.mc_user_pref_get_prefAsync(username, password, project_id, pref_name));
+        public Task<ProfileDataSearchResult> mc_user_profiles_get_allAsync(string username, string password, string page_number, string per_page) => ExecWithRetryAsync(() => _inner.mc_user_profiles_get_allAsync(username, password, page_number, per_page));
 
         public void Dispose()
         {
@@ -175,6 +209,7 @@ namespace MantisMcpServer.Services
         string Username { get; }
         string Token { get; }
         IMantisSoapClient CreateSoapClient();
+        IMantisRestClient CreateRestClient();
     }
 
     public class MantisClient : IMantisClient
@@ -182,6 +217,8 @@ namespace MantisMcpServer.Services
         private readonly string _url;
         private readonly string _username;
         private readonly string _token;
+        private readonly ResiliencePipeline _pipeline = MantisResilience.CreateDefaultPipeline();
+        private readonly HttpClient _httpClient = new();
 
         public MantisClient(string url, string username, string token)
         {
@@ -192,6 +229,8 @@ namespace MantisMcpServer.Services
 
         public string Username => _username;
         public string Token => _token;
+
+        public IMantisRestClient CreateRestClient() => new MantisRestClient(_url, _token, _httpClient, _pipeline);
 
         public IMantisSoapClient CreateSoapClient()
         {
@@ -213,7 +252,7 @@ namespace MantisMcpServer.Services
             var endpointAddress = new System.ServiceModel.EndpointAddress(soapEndpoint);
             var client = new MantisConnectPortTypeClient(binding, endpointAddress);
             
-            return new MantisSoapClientWrapper(client);
+            return new MantisSoapClientWrapper(client, _pipeline);
         }
     }
 }
