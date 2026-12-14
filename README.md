@@ -30,13 +30,13 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for [M
 
 ## Available Tools & Prompts
 
-- **Issues (Read & Search):** `get_issue`, `get_issue_batch`, `get_issue_headers`, `get_project_issue_headers`, `get_filter_issue_headers`, `search_issues`, `search_issues_by_text`, `search_issue_headers`, `search_issue_ids`, `get_my_issues`, `get_issue_history`, `issue_exists`, `get_biggest_issue_id`
+- **Issues (Read & Search):** `get_issue`, `get_issue_batch`, `get_issue_headers`, `get_project_issue_headers`, `get_filter_issue_headers`, `search_issues`, `search_issues_by_text`, `search_issue_by_summary`, `search_issue_headers`, `search_issue_ids`, `get_my_issues`, `get_issue_history`, `issue_exists`, `get_biggest_issue_id`
 - **Issues (Write & Workflow):** `create_issue`, `update_issue`, `update_issue_status`, `delete_issue`, `checkin_issue`, `add_issue_relationship`, `delete_issue_relationship`, `add_issue_monitors`, `remove_issue_monitor`
 - **Notes & Attachments:** `add_note` *(supports `file_paths` via REST)*, `update_note`, `delete_note`, `create_attachment` *(supports `file_path` or Base64)*, `get_attachment` *(supports `output_path`)*, `delete_attachment`
 - **Tags:** `get_tags`, `create_tag`, `delete_tag`, `set_issue_tags`
-- **Projects, Versions & Categories:** `get_my_projects`, `get_project_id_by_name`, `create_project`, `update_project`, `delete_project`, `get_project_versions`, `get_released_versions`, `get_unreleased_versions`, `create_project_version`, `update_project_version`, `delete_project_version`, `get_categories`, `create_category`, `rename_category`, `delete_category`
+- **Projects, Versions & Categories:** `get_my_projects`, `get_project_id_by_name`, `create_project`, `update_project`, `delete_project`, `get_subprojects`, `get_project_users`, `get_project_custom_fields`, `get_project_attachments`, `get_project_attachment`, `create_project_attachment`, `delete_project_attachment`, `get_project_versions`, `get_released_versions`, `get_unreleased_versions`, `create_project_version`, `update_project_version`, `delete_project_version`, `get_categories`, `create_category`, `rename_category`, `delete_category`
 - **Filters, Enums & Diagnostics:** `get_filters`, `get_issues_by_filter`, `get_system_enums`, `get_enum`, `get_projections`, `get_etas`, `get_project_view_states`, `get_view_states`, `get_custom_field_types`, `check_connectivity`, `get_config_string`, `get_user_pref`, `get_user_profiles`
-- **MCP Prompts:** `triage_issue`, `summarize_issue`, `draft_update`, `stale_issues_audit`, `new_requests_overview`
+- **MCP Prompts & Resources:** Prompts (`triage_issue`, `summarize_issue`, `draft_update`, `stale_issues_audit`, `new_requests_overview`) and Resource (`mantis://logs/latest`)
 
 ## Development
 

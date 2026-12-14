@@ -55,5 +55,42 @@ namespace MantisMcpServer.Services
             var mimeType = string.IsNullOrWhiteSpace(overrideMimeType) ? InferMimeType(name) : overrideMimeType;
             return (name, mimeType, content);
         }
+
+        public static async Task<(string SavedPath, int Bytes)> SaveToPathAsync(byte[] content, string outputPath)
+        {
+            var fullPath = Path.GetFullPath(outputPath);
+            var dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            await File.WriteAllBytesAsync(fullPath, content);
+            return (fullPath, content.Length);
+        }
+
+        public static async Task<(string Name, string MimeType, byte[] Content)> ResolveUploadInputAsync(
+            string? name,
+            string? fileType,
+            string? contentBase64,
+            string? filePath)
+        {
+            if (!string.IsNullOrWhiteSpace(filePath))
+            {
+                return await ReadFromPathAsync(filePath, name, fileType);
+            }
+
+            if (string.IsNullOrWhiteSpace(contentBase64))
+            {
+                throw new ArgumentException("Provide either 'file_path' or 'content_base64'.");
+            }
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new ArgumentException("'name' is required when uploading via 'content_base64'.");
+            }
+
+            var resolvedMime = string.IsNullOrWhiteSpace(fileType) ? InferMimeType(name) : fileType;
+            var content = Convert.FromBase64String(contentBase64);
+            return (name, resolvedMime, content);
+        }
     }
 }

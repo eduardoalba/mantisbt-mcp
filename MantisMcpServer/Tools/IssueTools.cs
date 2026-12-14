@@ -432,14 +432,8 @@ namespace MantisMcpServer.Tools
 
                 if (!string.IsNullOrWhiteSpace(output_path))
                 {
-                    var fullPath = Path.GetFullPath(output_path);
-                    var dir = Path.GetDirectoryName(fullPath);
-                    if (!string.IsNullOrEmpty(dir))
-                    {
-                        Directory.CreateDirectory(dir);
-                    }
-                    await File.WriteAllBytesAsync(fullPath, content);
-                    return JsonHelper.Serialize(new { attachment_id, saved_path = fullPath, bytes = content.Length });
+                    var (savedPath, bytes) = await AttachmentHelper.SaveToPathAsync(content, output_path);
+                    return JsonHelper.Serialize(new { attachment_id, saved_path = savedPath, bytes });
                 }
 
                 return Convert.ToBase64String(content);
@@ -462,29 +456,8 @@ namespace MantisMcpServer.Tools
         {
             try
             {
-                string resolvedName;
-                string resolvedMime;
-                byte[] content;
-
-                if (!string.IsNullOrWhiteSpace(file_path))
-                {
-                    (resolvedName, resolvedMime, content) = await AttachmentHelper.ReadFromPathAsync(file_path, name, file_type);
-                }
-                else
-                {
-                    if (string.IsNullOrWhiteSpace(content_base64))
-                    {
-                        return "Error uploading attachment: provide either 'file_path' or 'content_base64'.";
-                    }
-                    if (string.IsNullOrWhiteSpace(name))
-                    {
-                        return "Error uploading attachment: 'name' is required when uploading via 'content_base64'.";
-                    }
-
-                    resolvedName = name;
-                    resolvedMime = string.IsNullOrWhiteSpace(file_type) ? AttachmentHelper.InferMimeType(name) : file_type;
-                    content = Convert.FromBase64String(content_base64);
-                }
+                var (resolvedName, resolvedMime, content) = await AttachmentHelper.ResolveUploadInputAsync(
+                    name, file_type, content_base64, file_path);
 
                 using var client = _mantisClient.CreateSoapClient();
                 var attachmentId = await client.mc_issue_attachment_addAsync(
@@ -971,6 +944,26 @@ namespace MantisMcpServer.Tools
             {
                 _logger.LogError(ex, "Error deleting tag {TagId}", tag_id);
                 return $"Error deleting tag: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Finds an issue ID by its exact summary (title).")]
+        public async Task<string> SearchIssueBySummaryAsync(
+            [Description("The exact summary (title) of the issue.")] string summary)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var id = await client.mc_issue_get_id_from_summaryAsync(_mantisClient.Username, _mantisClient.Token, summary);
+                return string.IsNullOrEmpty(id) || id == "0"
+                    ? $"No issue found with summary '{summary}'."
+                    : $"Issue ID: {id}";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error searching issue by summary '{Summary}'", summary);
+                return $"Error searching issue by summary: {ex.Message}";
             }
         }
 

@@ -751,5 +751,45 @@ namespace MantisMcpServer.Tests
             // Assert
             result.Should().Contain("deleted successfully");
         }
+
+        [Fact]
+        public async Task SearchIssueBySummaryAsync_ShouldReturnIssueId()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_issue_get_id_from_summaryAsync("testuser", "testtoken", "Exact title"))
+                .ReturnsAsync("456");
+
+            // Act
+            var result = await _issueTools.SearchIssueBySummaryAsync("Exact title");
+
+            // Assert
+            result.Should().Contain("Issue ID: 456");
+        }
+
+        [Fact]
+        public void LogResources_ShouldReadLatestLinesFromDirectory()
+        {
+            // Arrange
+            var dir = Path.Combine(Path.GetTempPath(), $"mantis_logs_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(dir);
+            var logFile = Path.Combine(dir, "server20261214.log");
+            File.WriteAllLines(logFile, new[] { "line1", "line2", "line3" });
+
+            try
+            {
+                // Act
+                var content = MantisMcpServer.Resources.LogResources.ReadLatestLogsFromDirectory(dir, maxLines: 2);
+
+                // Assert
+                content.Should().Contain("server20261214.log");
+                content.Should().NotContain("line1");
+                content.Should().Contain("line2");
+                content.Should().Contain("line3");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
     }
 }

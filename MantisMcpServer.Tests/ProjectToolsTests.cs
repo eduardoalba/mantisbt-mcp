@@ -317,5 +317,70 @@ namespace MantisMcpServer.Tests
             prefResult.Should().Contain("America/Sao_Paulo");
             profilesResult.Should().Contain("total_results");
         }
+
+        [Fact]
+        public async Task GetProjectMetadataTools_ShouldReturnSerializedData()
+        {
+            // Arrange
+            _soapClientMock.Setup(s => s.mc_project_get_custom_fieldsAsync("testuser", "testtoken", "58"))
+                .ReturnsAsync(new[] { new CustomFieldDefinitionData { field = new ObjectRef { id = "5", name = "Area" } } });
+            _soapClientMock.Setup(s => s.mc_project_get_usersAsync("testuser", "testtoken", "58", "10"))
+                .ReturnsAsync(new[] { new AccountData { name = "eduardoalba" } });
+            _soapClientMock.Setup(s => s.mc_project_get_all_subprojectsAsync("testuser", "testtoken", "43"))
+                .ReturnsAsync(new[] { "54", "58" });
+
+            // Act
+            var cfResult = await _projectTools.GetProjectCustomFieldsAsync(58);
+            var usersResult = await _projectTools.GetProjectUsersAsync(58);
+            var subResult = await _projectTools.GetSubprojectsAsync(43);
+
+            // Assert
+            cfResult.Should().Contain("Area");
+            usersResult.Should().Contain("eduardoalba");
+            subResult.Should().Contain("58");
+        }
+
+        [Fact]
+        public async Task ProjectAttachmentTools_ShouldHandleListDownloadUploadAndDelete()
+        {
+            // Arrange
+            var bytes = System.Text.Encoding.UTF8.GetBytes("project-doc");
+            var tempFile = Path.Combine(Path.GetTempPath(), $"proj_up_{Guid.NewGuid():N}.txt");
+            var outPath = Path.Combine(Path.GetTempPath(), $"proj_dl_{Guid.NewGuid():N}", "doc.txt");
+            await File.WriteAllTextAsync(tempFile, "project-doc");
+
+            _soapClientMock.Setup(s => s.mc_project_get_attachmentsAsync("testuser", "testtoken", "58"))
+                .ReturnsAsync(new[] { new ProjectAttachmentData { id = "11", filename = "doc.txt" } });
+            _soapClientMock.Setup(s => s.mc_project_attachment_getAsync("testuser", "testtoken", "11"))
+                .ReturnsAsync(bytes);
+            _soapClientMock.Setup(s => s.mc_project_attachment_addAsync(
+                    "testuser", "testtoken", "58",
+                    Path.GetFileName(tempFile), Path.GetFileName(tempFile), "", "text/plain", It.IsAny<byte[]>()))
+                .ReturnsAsync("12");
+            _soapClientMock.Setup(s => s.mc_project_attachment_deleteAsync("testuser", "testtoken", "11"))
+                .ReturnsAsync(true);
+
+            try
+            {
+                // Act
+                var listRes = await _projectTools.GetProjectAttachmentsAsync(58);
+                var dlRes = await _projectTools.GetProjectAttachmentAsync(11, outPath);
+                var upRes = await _projectTools.CreateProjectAttachmentAsync(58, file_path: tempFile);
+                var delRes = await _projectTools.DeleteProjectAttachmentAsync(11);
+
+                // Assert
+                listRes.Should().Contain("doc.txt");
+                File.Exists(outPath).Should().BeTrue();
+                dlRes.Should().Contain("\"bytes\": 11");
+                upRes.Should().Contain("ID: 12");
+                delRes.Should().Contain("deleted successfully");
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+                var dir = Path.GetDirectoryName(outPath);
+                if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
     }
 }

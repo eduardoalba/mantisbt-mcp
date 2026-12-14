@@ -79,7 +79,8 @@ namespace MantisMcpServer
                 })
                 .WithStdioServerTransport() 
                 .WithToolsFromAssembly()
-                .WithPromptsFromAssembly(); 
+                .WithPromptsFromAssembly()
+                .WithResourcesFromAssembly(); 
 
                 using var host = builder.Build();
                 await host.RunAsync();

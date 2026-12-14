@@ -590,6 +590,159 @@ namespace MantisMcpServer.Tools
                 return $"Error getting user profiles: {ex.Message}";
             }
         }
+
+        [McpServerTool]
+        [Description("Lists all custom field definitions configured for a specific project (use this to check mandatory fields before creating issues).")]
+        public async Task<string> GetProjectCustomFieldsAsync(
+            [Description("The numeric ID of the project.")] int project_id)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var fields = await client.mc_project_get_custom_fieldsAsync(_mantisClient.Username, _mantisClient.Token, project_id.ToString());
+                return JsonHelper.Serialize(fields);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting custom fields for project {ProjectId}", project_id);
+                return $"Error getting project custom fields: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Lists users who have access to a specific project with at least the given access level.")]
+        public async Task<string> GetProjectUsersAsync(
+            [Description("The numeric ID of the project.")] int project_id,
+            [Description("Minimum numeric access level (e.g., 10=viewer, 25=reporter, 40=updater, 55=developer, 70=manager, 90=admin). Default is 10.")] int access = 10)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var users = await client.mc_project_get_usersAsync(_mantisClient.Username, _mantisClient.Token, project_id.ToString(), access.ToString());
+                return JsonHelper.Serialize(users);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting users for project {ProjectId}", project_id);
+                return $"Error getting project users: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Lists all subproject IDs under a specific parent project.")]
+        public async Task<string> GetSubprojectsAsync(
+            [Description("The numeric ID of the parent project.")] int project_id)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var subprojects = await client.mc_project_get_all_subprojectsAsync(_mantisClient.Username, _mantisClient.Token, project_id.ToString());
+                return JsonHelper.Serialize(subprojects);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting subprojects for project {ProjectId}", project_id);
+                return $"Error getting subprojects: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Lists all attachments associated directly with a project (documents/manuals).")]
+        public async Task<string> GetProjectAttachmentsAsync(
+            [Description("The numeric ID of the project.")] int project_id)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var attachments = await client.mc_project_get_attachmentsAsync(_mantisClient.Username, _mantisClient.Token, project_id.ToString());
+                return JsonHelper.Serialize(attachments);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting attachments for project {ProjectId}", project_id);
+                return $"Error getting project attachments: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Downloads a project-level attachment. Prefer 'output_path' to save directly to disk; otherwise returns Base64.")]
+        public async Task<string> GetProjectAttachmentAsync(
+            [Description("The numeric ID of the project attachment.")] int project_attachment_id,
+            [Description("Optional local file path to save the attachment directly to disk.")] string? output_path = null)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var content = await client.mc_project_attachment_getAsync(_mantisClient.Username, _mantisClient.Token, project_attachment_id.ToString());
+
+                if (!string.IsNullOrWhiteSpace(output_path))
+                {
+                    var (savedPath, bytes) = await AttachmentHelper.SaveToPathAsync(content, output_path);
+                    return JsonHelper.Serialize(new { project_attachment_id, saved_path = savedPath, bytes });
+                }
+
+                return Convert.ToBase64String(content);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error downloading project attachment {AttachmentId}", project_attachment_id);
+                return $"Error downloading project attachment: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Uploads a file as a project-level attachment. Prefer 'file_path' to upload from disk, or provide 'content_base64'.")]
+        public async Task<string> CreateProjectAttachmentAsync(
+            [Description("The numeric ID of the project.")] int project_id,
+            [Description("Filename (optional when 'file_path' is provided).")] string? name = null,
+            [Description("Optional attachment title.")] string? title = null,
+            [Description("Optional attachment description.")] string? description = null,
+            [Description("MIME type (optional; inferred from filename if omitted).")] string? file_type = null,
+            [Description("Base64-encoded file content (optional when 'file_path' is provided).")] string? content_base64 = null,
+            [Description("Local path to the file to upload.")] string? file_path = null)
+        {
+            try
+            {
+                var (resolvedName, resolvedMime, content) = await AttachmentHelper.ResolveUploadInputAsync(
+                    name, file_type, content_base64, file_path);
+
+                using var client = _mantisClient.CreateSoapClient();
+                var id = await client.mc_project_attachment_addAsync(
+                    _mantisClient.Username,
+                    _mantisClient.Token,
+                    project_id.ToString(),
+                    resolvedName,
+                    title ?? resolvedName,
+                    description ?? string.Empty,
+                    resolvedMime,
+                    content);
+
+                return $"Project attachment uploaded successfully! ID: {id}";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error uploading attachment to project {ProjectId}", project_id);
+                return $"Error uploading project attachment: {ex.Message}";
+            }
+        }
+
+        [McpServerTool]
+        [Description("Deletes a project-level attachment by its numeric ID.")]
+        public async Task<string> DeleteProjectAttachmentAsync(
+            [Description("The numeric ID of the project attachment to delete.")] int project_attachment_id)
+        {
+            try
+            {
+                using var client = _mantisClient.CreateSoapClient();
+                var success = await client.mc_project_attachment_deleteAsync(_mantisClient.Username, _mantisClient.Token, project_attachment_id.ToString());
+                return success ? $"Project attachment {project_attachment_id} deleted successfully!" : $"Failed to delete project attachment {project_attachment_id}.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error deleting project attachment {AttachmentId}", project_attachment_id);
+                return $"Error deleting project attachment: {ex.Message}";
+            }
+        }
     }
 }
 
