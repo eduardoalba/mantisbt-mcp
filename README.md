@@ -1,62 +1,23 @@
 # MantisBT MCP Server (.NET)
 
-A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that enables AI agents
-(like Claude, Gemini, and Codex) to interact with the [Mantis Bug Tracker](https://www.mantisbt.org/)
-via its SOAP API (MantisConnect).
+A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for [Mantis Bug Tracker](https://www.mantisbt.org/) (v2.x+), built on .NET 10 with SOAP (`MantisConnect`) and hybrid REST support.
 
-## 📋 Compatibility
+## Highlights
 
-- **MantisBT Version:** 2.x or later (tested with latest stable releases).
-- **Protocol:** SOAP (MantisConnect).
-- **Authentication:** Personal Access Token (required for security).
+- **Token-Efficient:** `WhenWritingNull` JSON serialization, `compact` mode on searches, lightweight issue headers, and direct-to-disk attachment downloads (`output_path`) / uploads (`file_path`).
+- **Atomic Note + Attachments:** `add_note` accepts `file_paths` to attach files directly to the created note via MantisBT REST API.
+- **Resilient:** Polly retry with exponential backoff + jitter for transient SOAP/REST errors, plus persistent logs in `%AppData%\mantisbt-mcp\logs\server.log`.
 
-## 🚀 Features
+## Setup
 
-- **Issue Management:** Read details (single or batch), search within projects, create/delete issues, and manage notes (add, edit, delete).
-- **Workflow Control:** Update status and resolution of issues, check-in issues, and manage relationships and tags.
-- **Attachments:** Upload and download issue/project attachments, and delete them.
-- **Project Administration:** Manage versions (list, add, update, delete), categories (create, rename, delete), and look up project IDs by name.
-- **Metadata Discovery:** List accessible projects, categories, and system enumeration levels (Status, Priority, Severity, Projections, ETA, View States, etc.).
-- **Smart DX:** High-quality tool descriptions and error handling tailored for LLM consumption.
-- **Persistent Logging:** Detailed logs stored in `%AppData%\mantisbt-mcp\logs` for easy troubleshooting.
-
-## 🛠️ Prerequisites
-
-- **.NET 10 SDK** (or later) installed.
-- **dotnet-svcutil** tool: `dotnet tool install -g dotnet-svcutil`
-- **MantisBT Access:** A valid URL, Username, and Personal Access Token (API Token).
-
-## 📦 Installation for Users (Non-Developers)
-
-If you just want to use the MCP server without worrying about code, follow these steps:
-
-1. **Download the Release:** Go to the [Releases](../../releases) page and download the `MantisMcpServer-Win64.zip` file.
-2. **Extract:** Unzip the contents to a folder on your computer (e.g., `C:\MantisMCP`).
-3. **Run the Installer:**
-    - Right-click the `install.ps1` file and select **"Run with PowerShell"**.
-    - *Note: If you see a security warning about unsigned scripts, run the following command in PowerShell first:* `Unblock-File .\install.ps1`
-    - Alternatively, run: `powershell -ExecutionPolicy Bypass -File .\install.ps1`
-    - The installer will skip the developer steps and ask for your Mantis URL, Username, and API Token.
-    - Choose which AI tool you want to register (Claude, Gemini, or Codex).
-4. **Restart your AI Tool:** Close and reopen Claude Desktop or your CLI to see the new tools.
-
----
-
-## 🛠️ Installation for Developers
-
-If you prefer to configure the server manually, use the following environment variables:
-
-- `MANTIS_URL`: The base URL of your MantisBT instance (e.g., `https://mantis.yourcompany.com/`).
-- `MANTIS_USERNAME`: Your login username.
-- `MANTIS_TOKEN`: Your Personal Access Token.
-
-### Claude Desktop Example (`claude_desktop_config.json`)
+1. Download `MantisMcpServer-Win64.zip` from [Releases](../../releases) and extract `MantisMcpServer.exe` to a folder (e.g., `C:\MantisMCP\MantisMcpServer.exe`).
+2. Add the server to your MCP client config (or ask your AI assistant to configure it for you) with `MANTIS_URL`, `MANTIS_USERNAME`, and `MANTIS_TOKEN`:
 
 ```json
 {
   "mcpServers": {
     "mantis": {
-      "command": "C:/path/to/MantisMcpServer.exe",
+      "command": "C:/MantisMCP/MantisMcpServer.exe",
       "env": {
         "MANTIS_URL": "https://your-mantis.com/",
         "MANTIS_USERNAME": "your_user",
@@ -67,16 +28,23 @@ If you prefer to configure the server manually, use the following environment va
 }
 ```
 
-## 🔍 Troubleshooting
+## Available Tools & Prompts
 
-- **Logs:** If the tools are not appearing or failing, check the logs at `%AppData%\mantisbt-mcp\logs\server.log`.
-- **SOAP Errors:** The server logs raw SOAP exceptions. Ensure your API Token has sufficient permissions for the requested project/action.
-- **Encoding:** Some MantisBT versions declare ISO-8859-1 but send UTF-8. The `install.ps1` script fixes this during proxy generation.
+- **Issues (Read & Search):** `get_issue`, `get_issue_batch`, `get_issue_headers`, `get_project_issue_headers`, `get_filter_issue_headers`, `search_issues`, `search_issues_by_text`, `search_issue_headers`, `search_issue_ids`, `get_my_issues`, `get_issue_history`, `issue_exists`, `get_biggest_issue_id`
+- **Issues (Write & Workflow):** `create_issue`, `update_issue`, `update_issue_status`, `delete_issue`, `checkin_issue`, `add_issue_relationship`, `delete_issue_relationship`, `add_issue_monitors`, `remove_issue_monitor`
+- **Notes & Attachments:** `add_note` *(supports `file_paths` via REST)*, `update_note`, `delete_note`, `create_attachment` *(supports `file_path` or Base64)*, `get_attachment` *(supports `output_path`)*, `delete_attachment`
+- **Tags:** `get_tags`, `create_tag`, `delete_tag`, `set_issue_tags`
+- **Projects, Versions & Categories:** `get_my_projects`, `get_project_id_by_name`, `create_project`, `update_project`, `delete_project`, `get_project_versions`, `get_released_versions`, `get_unreleased_versions`, `create_project_version`, `update_project_version`, `delete_project_version`, `get_categories`, `create_category`, `rename_category`, `delete_category`
+- **Filters, Enums & Diagnostics:** `get_filters`, `get_issues_by_filter`, `get_system_enums`, `get_enum`, `get_projections`, `get_etas`, `get_project_view_states`, `get_view_states`, `get_custom_field_types`, `check_connectivity`, `get_config_string`, `get_user_pref`, `get_user_profiles`
+- **MCP Prompts:** `triage_issue`, `summarize_issue`, `draft_update`, `stale_issues_audit`, `new_requests_overview`
 
-## 🤝 Contributing
+## Development
 
-Contributions are welcome! Please feel free to submit a Pull Request or open an issue for bugs and feature requests.
+```powershell
+dotnet build MantisMcpServer/MantisMcpServer.csproj
+dotnet test MantisMcpServer.Tests/MantisMcpServer.Tests.csproj
+```
 
-## 📄 License
+## License
 
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE)

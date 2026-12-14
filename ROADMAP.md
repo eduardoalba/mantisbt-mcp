@@ -1,29 +1,33 @@
 # 🗺️ MantisBT MCP Roadmap
 
-Este arquivo serve como o repositório central para discussões arquiteturais, sugestões de melhorias e o planejamento da **Fase 2** do servidor MCP.
+Histórico de entregas e próximos passos opcionais do servidor MCP (`v1.3.1`).
 
-## 📌 Tópicos em Discussão
+## ✅ Entregue (v1.0 → v1.3.1)
 
 ### 1. Robustez e Conectividade
 
-- **Políticas de Retry:** Implementação de resiliência com Polly para lidar com instabilidades no SOAP.
-- **Health Checks:** Ferramenta para validar token e URL (`CheckConnectivity`).
+- **Políticas de Retry:** Resiliência com Polly (backoff exponencial + jitter) para falhas transitórias no SOAP e REST.
+- **Health Checks:** `CheckConnectivity` para validar URL, token e versão do MantisBT (`mc_version`).
 
-### 2. Expansão de Ferramentas (Baseado no SOAP API)
+### 2. Ferramentas SOAP + Híbrido REST
 
-- ✅ **Gestão de Anexos de Issue:** Upload (`CreateAttachment`) e download (`GetAttachment`) de arquivos.
-- ✅ **Gestão de Anexos de Projeto:** Upload (`CreateProjectAttachment`), download (`GetProjectAttachment`) e listagem (`GetProjectAttachments`).
-- ✅ **Filtros Customizados:** Listagem (`GetFilters`) e execução (`GetIssuesByFilter`) de filtros salvos.
-- ✅ **Gestão de Tags:** Listagem (`GetTags`) e associação (`SetIssueTags`) de tags em issues.
-- ✅ **Gestão de Projetos Avançada:** Listagem de usuários do projeto (`GetProjectUsers`), subprojetos (`GetSubprojects`) e Custom Fields (`GetProjectCustomFields`).
-- ✅ **Busca Avançada:** Busca por resumo exato (`SearchIssueBySummary`).
-- ✅ **Enums Expandidos:** Inclusão de Access Levels, Project Status e Reproducibility em `GetSystemEnums`.
-- ✅ **Gestão de Versões:** CRUD de versões de projeto para suporte a roadmaps de release.
+- **Issues & Workflow:** Leitura (`GetIssue`, `GetIssueBatch`), criação completa (`CreateIssue`), edição de campos nativos e custom fields (`UpdateIssue`), mudança de status/resolução (`UpdateIssueStatus`), exclusão confirmada (`DeleteIssue`), check-in (`CheckinIssue`), relacionamentos e busca (`SearchIssues`, `SearchIssuesByText`, `SearchIssueIds`, `GetMyIssues`, `GetIssueHistory`, `IssueExists`, `GetBiggestIssueId`).
+- **Headers Leves:** `GetIssueHeaders`, `GetProjectIssueHeaders`, `GetFilterIssueHeaders` e `SearchIssueHeaders` para economia de contexto.
+- **Notas e Anexos:** `AddNote` (com `file_paths` atômico via REST API), `UpdateNote`, `DeleteNote`, `CreateAttachment` (`file_path` ou Base64), `GetAttachment` (`output_path` direto em disco) e `DeleteAttachment`.
+- **Watchers / Monitors:** `AddIssueMonitors` e `RemoveIssueMonitor` via MantisBT REST API.
+- **Tags:** `GetTags`, `CreateTag`, `DeleteTag` e `SetIssueTags`.
+- **Projetos, Versões, Categorias e Filtros:** CRUD de projetos (`CreateProject`, `UpdateProject`, `DeleteProject`), listagem/lookup (`GetMyProjects`, `GetProjectIdByName`), CRUD de versões, categorias, filtros salvos (`GetFilters`, `GetIssuesByFilter`), enums do sistema e preferências/diagnóstico (`GetConfigString`, `GetUserPref`, `GetUserProfiles`).
 
-### 3. Melhorias de Experiência (UX/AI)
+### 3. Experiência de Uso (UX/AI)
 
-- **Resources:** Exposição de logs de erro e estatísticas do projeto como recursos MCP.
-- **Busca Semântica Local:** Cache em SQLite para buscas complexas offline.
+- **MCP Prompts:** `triage_issue`, `summarize_issue`, `draft_update`, `stale_issues_audit` e `new_requests_overview`.
+- **Economia de Tokens:** Serialização ignorando campos `null`, modo `compact` nas buscas e download/upload de anexos direto por caminho de arquivo.
+
+## 📌 Próximos Passos Opcionais
+
+- **MCP Resources (Logs):** Exposição de logs locais (`%AppData%\mantisbt-mcp\logs\server.log`) como recurso somente leitura para autodiagnóstico (sem banco local ou cache).
+- **Exposição de Tools SOAP já mapeadas no `IMantisSoapClient`:** Anexos de projeto (`mc_project_attachment_*`), usuários do projeto (`mc_project_get_users`), subprojetos (`mc_project_get_all_subprojects`) e definições de custom fields (`mc_project_get_custom_fields`), caso haja demanda.
+- **Cobertura de Testes REST:** Testes unitários dedicados ao `MantisRestClient` com `HttpMessageHandler` mockado.
 
 ---
-Última atualização: Agosto de 2026
+Última atualização: Dezembro de 2026
